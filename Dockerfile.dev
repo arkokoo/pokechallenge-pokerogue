@@ -1,0 +1,19 @@
+FROM node:24-slim
+
+WORKDIR /app
+
+RUN corepack enable && corepack prepare pnpm@10.34.5 --activate
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
+RUN pnpm install --frozen-lockfile --ignore-scripts
+
+COPY .env* index.html index.css vite.config.ts vite.blind-draft.config.ts tsconfig.json jsconfig.json global.d.ts ./
+COPY plugins ./plugins
+COPY src ./src
+
+RUN mkdir -p assets locales
+
+EXPOSE 5173
+
+CMD ["pnpm", "exec", "vite", "--config", "vite.blind-draft.config.ts", "--mode", "development", "--host", "0.0.0.0", "--port", "5173"]

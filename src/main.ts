@@ -99,5 +99,12 @@ try {
 } catch (err) {
   console.error("Error loading fonts:", err);
 } finally {
-  await startGame();
+  // Blind Starter POC hook — isolated in src/blind-draft/ for conflict-free upstream rebases
+  const useClassic = new URLSearchParams(window.location.search).get("classic") === "1";
+  if (!useClassic && import.meta.env.VITE_BLIND_DRAFT !== "false") {
+    const { startBlindDraftApp } = await import("./blind-draft");
+    await startBlindDraftApp();
+  } else {
+    await startGame();
+  }
 }
