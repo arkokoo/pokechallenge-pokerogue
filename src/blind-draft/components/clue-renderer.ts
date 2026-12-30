@@ -1,5 +1,97 @@
 import { getAbilityDesc, getMoveMeta, t, translateAbility } from "../i18n";
+import { createColoredEggCanvas } from "./egg-renderer";
 import { renderMoveCategoryIconHtml } from "./type-badges";
+
+/**
+ * Renders the generic Substitute mystery chamber (never leaks Pokémon shape)
+ * framed as a crisp pixel Pokédex scanner pad with corner brackets & hover scan beam.
+ */
+export function createMysterySubstituteEl(size: "default" | "compact" = "default"): HTMLElement {
+  const box = document.createElement("div");
+  box.className = `bd-silhouette-box bd-who-is-that-box${
+    size === "compact" ? " bd-chamber-compact" : ""
+  }`;
+
+  const corners = document.createElement("span");
+  corners.className = "bd-chamber-corners";
+  corners.setAttribute("aria-hidden", "true");
+  box.appendChild(corners);
+
+  const shadow = document.createElement("span");
+  shadow.className = "bd-chamber-shadow";
+  shadow.setAttribute("aria-hidden", "true");
+  box.appendChild(shadow);
+
+  const img = document.createElement("img");
+  img.src = "./images/pokemon/sub.png";
+  img.alt = "Pokemon";
+  const px = size === "compact" ? 64 : 74;
+  img.width = px;
+  img.height = px;
+  img.className = "bd-pixel-img bd-sub-silhouette";
+  box.appendChild(img);
+
+  return box;
+}
+
+/**
+ * Renders the modernized 3-color Egg Incubator chamber + proportional tri-color palette bar.
+ */
+export function createEggClueEl(colors: string[], scale = 4): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "bd-egg-clue-wrap";
+
+  const c1 = colors[0] || "#f5d76e";
+  const c2 = colors[1] || c1;
+  const c3 = colors[2] || c2;
+
+  const chamber = document.createElement("div");
+  chamber.className = `bd-egg-chamber${scale <= 2 ? " bd-chamber-compact" : ""}`;
+  chamber.style.setProperty("--bd-egg-c1", c1);
+  chamber.style.setProperty("--bd-egg-c2", c2);
+  chamber.style.setProperty("--bd-egg-c3", c3);
+
+  const glow = document.createElement("span");
+  glow.className = "bd-egg-chamber-glow";
+  glow.setAttribute("aria-hidden", "true");
+  chamber.appendChild(glow);
+
+  const corners = document.createElement("span");
+  corners.className = "bd-chamber-corners";
+  corners.setAttribute("aria-hidden", "true");
+  chamber.appendChild(corners);
+
+  const shadow = document.createElement("span");
+  shadow.className = "bd-chamber-shadow bd-chamber-shadow-egg";
+  shadow.setAttribute("aria-hidden", "true");
+  chamber.appendChild(shadow);
+
+  chamber.appendChild(createColoredEggCanvas(colors, scale));
+  wrap.appendChild(chamber);
+
+  const uniqueColors = colors.filter(Boolean).slice(0, 3);
+  if (uniqueColors.length > 0) {
+    const bar = document.createElement("div");
+    bar.className = "bd-egg-palette-bar";
+    const weights =
+      uniqueColors.length === 3
+        ? [52, 28, 20]
+        : uniqueColors.length === 2
+          ? [60, 40]
+          : [100];
+
+    uniqueColors.forEach((hex, idx) => {
+      const seg = document.createElement("span");
+      seg.className = "bd-egg-palette-seg";
+      seg.style.flexGrow = String(weights[idx] ?? 20);
+      seg.style.backgroundColor = hex;
+      bar.appendChild(seg);
+    });
+    wrap.appendChild(bar);
+  }
+
+  return wrap;
+}
 
 /**
  * Renders the 4-move clue grid for the MOVESET clue mode.

@@ -804,14 +804,10 @@ body {
 
 .bd-pedestal-selectable:hover {
   z-index: 6;
-  transform: translate(-2px, -3px);
+  transform: translateY(-2px);
   border-color: var(--bd-gold);
   background-color: var(--bd-plum-hover);
-  box-shadow: 6px 7px 0 var(--bd-ink);
-}
-
-.bd-pedestal-selectable:hover .bd-pedestal-visual {
-  animation: bd-starter-wobble 0.45s steps(3) infinite;
+  box-shadow: 4px 6px 0 var(--bd-ink);
 }
 
 .bd-pedestal-opening {
@@ -819,10 +815,21 @@ body {
   animation: bd-starter-open 0.34s steps(4) forwards;
 }
 
-@keyframes bd-starter-wobble {
-  0%, 100% { transform: rotate(0deg) translateY(0); }
-  25% { transform: rotate(-6deg) translateY(-4px); }
-  75% { transform: rotate(6deg) translateY(-4px); }
+@keyframes bd-scanner-sweep {
+  0% {
+    transform: translateY(-10px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(126px);
+    opacity: 0;
+  }
 }
 
 @keyframes bd-starter-open {
@@ -913,26 +920,228 @@ body {
   padding-top: 4px;
 }
 
-.bd-silhouette-box {
-  width: 110px;
-  height: 110px;
+.bd-pedestal-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.bd-silhouette-box,
+.bd-egg-chamber {
+  position: relative;
+  width: 120px;
+  height: 120px;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+  border: 2px solid var(--bd-silver-mid);
+  outline: 2px solid var(--bd-ink);
+  box-shadow: inset 0 0 0 3px var(--bd-ink);
+  transition: border-color 0.12s ease;
+}
+
+.bd-chamber-compact {
+  width: 94px;
+  height: 94px;
 }
 
 .bd-who-is-that-box {
-  background-color: #101822;
-  background-image: var(--bd-dither-cyan-25), var(--bd-dither-checker-50);
-  border: 2px solid var(--bd-teal);
-  outline: 2px solid var(--bd-ink);
-  box-shadow: inset 0 0 0 3px var(--bd-ink);
+  background-color: #0d1520;
+  background-image:
+    linear-gradient(180deg, rgba(43, 217, 180, 0.10) 0%, transparent 45%, rgba(7, 8, 11, 0.55) 100%),
+    var(--bd-dither-cyan-25),
+    var(--bd-dither-checker-50);
+  border-color: var(--bd-teal);
+}
+
+.bd-who-is-that-box::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 0;
+  height: 3px;
+  background: var(--bd-gold);
+  box-shadow: 0 0 8px rgba(245, 200, 76, 0.75);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.bd-pedestal-selectable:hover .bd-who-is-that-box {
+  border-color: var(--bd-gold);
+}
+
+.bd-pedestal-selectable:hover .bd-who-is-that-box::after {
+  animation: bd-scanner-sweep 0.65s linear 1;
+}
+
+/* Crisp pixel corner viewfinder brackets */
+.bd-chamber-corners {
+  position: absolute;
+  inset: 7px;
+  pointer-events: none;
+  z-index: 3;
+  --bd-corner-col: rgba(92, 245, 214, 0.72);
+  background:
+    linear-gradient(var(--bd-corner-col), var(--bd-corner-col)) top left / 10px 2px no-repeat,
+    linear-gradient(var(--bd-corner-col), var(--bd-corner-col)) top left / 2px 10px no-repeat,
+    linear-gradient(var(--bd-corner-col), var(--bd-corner-col)) top right / 10px 2px no-repeat,
+    linear-gradient(var(--bd-corner-col), var(--bd-corner-col)) top right / 2px 10px no-repeat,
+    linear-gradient(var(--bd-corner-col), var(--bd-corner-col)) bottom left / 10px 2px no-repeat,
+    linear-gradient(var(--bd-corner-col), var(--bd-corner-col)) bottom left / 2px 10px no-repeat,
+    linear-gradient(var(--bd-corner-col), var(--bd-corner-col)) bottom right / 10px 2px no-repeat,
+    linear-gradient(var(--bd-corner-col), var(--bd-corner-col)) bottom right / 2px 10px no-repeat;
+}
+
+.bd-egg-chamber .bd-chamber-corners {
+  --bd-corner-col: rgba(244, 243, 238, 0.45);
+}
+
+.bd-pedestal-selectable:hover .bd-chamber-corners {
+  --bd-corner-col: var(--bd-gold);
+}
+
+/* Pixel ground contact shadow under specimen */
+.bd-chamber-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 13px;
+  width: 54px;
+  height: 8px;
+  transform: translateX(-50%);
+  background: rgba(5, 6, 9, 0.76);
+  box-shadow:
+    -4px 0 0 -2px rgba(5, 6, 9, 0.65),
+    4px 0 0 -2px rgba(5, 6, 9, 0.65);
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 0.14s steps(3), opacity 0.14s ease;
+}
+
+.bd-chamber-compact .bd-chamber-shadow {
+  bottom: 10px;
+  width: 42px;
+  height: 6px;
+}
+
+.bd-chamber-shadow-egg {
+  bottom: 10px;
+  width: 60px;
+}
+
+.bd-chamber-compact .bd-chamber-shadow-egg {
+  bottom: 9px;
+  width: 44px;
+}
+
+.bd-pedestal-selectable:hover .bd-chamber-shadow {
+  transform: translateX(-50%) scaleX(0.84);
+  opacity: 0.56;
 }
 
 .bd-sub-silhouette {
-  filter: brightness(0) drop-shadow(2px 2px 0 rgba(92, 245, 214, 0.72));
+  position: relative;
+  z-index: 2;
+  filter: brightness(0) drop-shadow(2px 2px 0 rgba(92, 245, 214, 0.65));
   user-select: none;
   pointer-events: none;
+  transition: transform 0.14s steps(3), filter 0.14s ease;
+}
+
+.bd-pedestal-selectable:hover .bd-sub-silhouette {
+  transform: translateY(-3px);
+  filter: brightness(0) drop-shadow(2px 2px 0 rgba(245, 200, 76, 0.88));
+}
+
+/* Modernized 3-Color Egg Incubator Chamber & Proportional Palette Strip */
+.bd-egg-clue-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.bd-egg-chamber {
+  background-color: #101420;
+  background-image:
+    var(--bd-dither-band-top),
+    var(--bd-dither-dark-25);
+  background-repeat: repeat-x, repeat;
+  background-position: top, 0 0;
+  border-color: var(--bd-silver-mid);
+}
+
+.bd-egg-chamber-glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 44%, var(--bd-egg-c1, #f5c84c) 0%, transparent 66%),
+    radial-gradient(circle at 24% 28%, var(--bd-egg-c3, #2bd9b4) 0%, transparent 56%),
+    radial-gradient(circle at 76% 68%, var(--bd-egg-c2, #eb4754) 0%, transparent 58%);
+  opacity: 0.22;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.14s ease;
+}
+
+.bd-pedestal-selectable:hover .bd-egg-chamber {
+  border-color: var(--bd-gold);
+}
+
+.bd-pedestal-selectable:hover .bd-egg-chamber-glow {
+  opacity: 0.36;
+}
+
+.bd-egg-chamber .bd-egg-canvas {
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 2px 0 rgba(7, 8, 11, 0.82));
+  transition: transform 0.14s steps(3);
+}
+
+.bd-pedestal-selectable:hover .bd-egg-chamber .bd-egg-canvas {
+  transform: translateY(-3px);
+}
+
+.bd-egg-palette-bar {
+  display: flex;
+  width: 136px;
+  height: 18px;
+  border: 2px solid var(--bd-silver-hi);
+  outline: 2px solid var(--bd-ink);
+  box-shadow: 2px 2px 0 var(--bd-ink);
+  background: var(--bd-ink);
+  overflow: hidden;
+  transition: border-color 0.12s ease;
+}
+
+.bd-pedestal-selectable:hover .bd-egg-palette-bar {
+  border-color: var(--bd-gold);
+}
+
+.bd-egg-palette-seg {
+  height: 100%;
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -3px 0 rgba(5, 6, 9, 0.28);
+}
+
+.bd-egg-palette-seg + .bd-egg-palette-seg {
+  border-left: 2px solid var(--bd-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bd-pedestal-selectable:hover .bd-who-is-that-box::after {
+    animation: none;
+  }
+  .bd-pedestal-selectable:hover .bd-sub-silhouette,
+  .bd-pedestal-selectable:hover .bd-egg-chamber .bd-egg-canvas {
+    transform: none;
+  }
 }
 
 .bd-color-swatches {

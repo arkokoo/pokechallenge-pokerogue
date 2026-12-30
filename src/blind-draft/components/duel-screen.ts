@@ -31,8 +31,12 @@ import {
   sendRealtime,
   type RealtimeDuelEvent,
 } from "../realtime-client";
-import { createColoredEggCanvas } from "./egg-renderer";
-import { createAbilitiesClueEl, createMovesetClueEl } from "./clue-renderer";
+import {
+  createAbilitiesClueEl,
+  createEggClueEl,
+  createMovesetClueEl,
+  createMysterySubstituteEl,
+} from "./clue-renderer";
 import { createPokeballIcon } from "./pokeball-icon";
 import { createAtlasPreviewCanvas } from "./sprite-preview";
 import { renderMoveCategoryIconHtml } from "./type-badges";
@@ -45,16 +49,7 @@ function createPixelSpeakerSvg(): string {
 }
 
 function createMysterySubstitute(): HTMLElement {
-  const box = document.createElement("div");
-  box.className = "bd-silhouette-box bd-who-is-that-box";
-  const img = document.createElement("img");
-  img.src = "./images/pokemon/sub.png";
-  img.alt = "Pokemon";
-  img.width = 70;
-  img.height = 70;
-  img.className = "bd-pixel-img bd-sub-silhouette";
-  box.appendChild(img);
-  return box;
+  return createMysterySubstituteEl("compact");
 }
 
 function modeLabel(mode: ChallengeMode | "RANDOM"): string {
@@ -983,18 +978,8 @@ export function renderDuelScreen(
       if (auc.mode === "EGG_COLORS" && cand.dominantColors) {
         const eggHolder = document.createElement("div");
         eggHolder.className = "bd-pedestal-visual";
-        eggHolder.appendChild(createColoredEggCanvas(cand.dominantColors, isSpectator ? 3 : 4));
+        eggHolder.appendChild(createEggClueEl(cand.dominantColors, isSpectator ? 2 : 3));
         clueWrap.appendChild(eggHolder);
-
-        const swatches = document.createElement("div");
-        swatches.className = "bd-color-swatches";
-        for (const hex of cand.dominantColors) {
-          const sw = document.createElement("span");
-          sw.className = "bd-swatch";
-          sw.style.backgroundColor = hex;
-          swatches.appendChild(sw);
-        }
-        clueWrap.appendChild(swatches);
       } else if (auc.mode === "POKEDEX_DESC") {
         if (!isSpectator) clueWrap.appendChild(createMysterySubstitute());
         const desc = lang === "en" ? cand.descriptionEn : cand.descriptionFr;
@@ -1364,18 +1349,8 @@ export function renderDuelScreen(
         if (turn.mode === "EGG_COLORS" && cand.dominantColors) {
           const eggHolder = document.createElement("div");
           eggHolder.className = "bd-pedestal-visual";
-          eggHolder.appendChild(createColoredEggCanvas(cand.dominantColors, isSpectator ? 3 : 4));
+          eggHolder.appendChild(createEggClueEl(cand.dominantColors, isSpectator ? 2 : 3));
           clueWrap.appendChild(eggHolder);
-
-          const swatches = document.createElement("div");
-          swatches.className = "bd-color-swatches";
-          for (const hex of cand.dominantColors) {
-            const sw = document.createElement("span");
-            sw.className = "bd-swatch";
-            sw.style.backgroundColor = hex;
-            swatches.appendChild(sw);
-          }
-          clueWrap.appendChild(swatches);
         } else if (turn.mode === "POKEDEX_DESC") {
           if (!isSpectator) clueWrap.appendChild(createMysterySubstitute());
           const desc = lang === "en" ? cand.descriptionEn : cand.descriptionFr;

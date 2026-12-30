@@ -20,27 +20,16 @@ import {
   translateType,
   TYPE_COLORS,
 } from "../i18n";
-import { createColoredEggCanvas } from "./egg-renderer";
-import { createAbilitiesClueEl, createMovesetClueEl } from "./clue-renderer";
+import {
+  createAbilitiesClueEl,
+  createEggClueEl,
+  createMovesetClueEl,
+  createMysterySubstituteEl,
+} from "./clue-renderer";
 import { createAtlasPreviewCanvas } from "./sprite-preview";
 import { createPokeballIcon } from "./pokeball-icon";
 import { renderMoveCategoryIconHtml } from "./type-badges";
 import { duckBgm, playCryAudio, playSfx } from "../audio-manager";
-
-function createPokemonMysterySilhouette(): HTMLElement {
-  const box = document.createElement("div");
-  box.className = "bd-silhouette-box bd-who-is-that-box";
-
-  const img = document.createElement("img");
-  img.src = "./images/pokemon/sub.png";
-  img.alt = "Pokemon";
-  img.width = 76;
-  img.height = 76;
-  img.className = "bd-pixel-img bd-sub-silhouette";
-  box.appendChild(img);
-
-  return box;
-}
 
 function createPixelSpeakerSvg(): string {
   return `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style="image-rendering:pixelated;vertical-align:middle;">
@@ -333,20 +322,10 @@ export function renderDraftScreen(
         visualWrap.className = "bd-pedestal-visual";
 
         if (challenge.mode === "EGG_COLORS" && candidate.dominantColors) {
-          visualWrap.appendChild(createColoredEggCanvas(candidate.dominantColors, 4));
+          visualWrap.appendChild(createEggClueEl(candidate.dominantColors, 3));
           card.appendChild(visualWrap);
-
-          const swatches = document.createElement("div");
-          swatches.className = "bd-color-swatches";
-          for (const hex of candidate.dominantColors) {
-            const sw = document.createElement("span");
-            sw.className = "bd-swatch";
-            sw.style.backgroundColor = hex;
-            swatches.appendChild(sw);
-          }
-          card.appendChild(swatches);
         } else if (challenge.mode === "POKEDEX_DESC") {
-          visualWrap.appendChild(createPokemonMysterySilhouette());
+          visualWrap.appendChild(createMysterySubstituteEl());
           card.appendChild(visualWrap);
 
           const desc = lang === "en" ? candidate.descriptionEn : candidate.descriptionFr;
@@ -360,21 +339,21 @@ export function renderDraftScreen(
             card.appendChild(quote);
           }
         } else if (challenge.mode === "MOVESET") {
-          visualWrap.appendChild(createPokemonMysterySilhouette());
+          visualWrap.appendChild(createMysterySubstituteEl());
           card.appendChild(visualWrap);
 
           if (candidate.moves && candidate.moves.length > 0) {
             card.appendChild(createMovesetClueEl(candidate.moves));
           }
         } else if (challenge.mode === "ABILITY") {
-          visualWrap.appendChild(createPokemonMysterySilhouette());
+          visualWrap.appendChild(createMysterySubstituteEl());
           card.appendChild(visualWrap);
 
           if (candidate.abilities && candidate.abilities.length > 0) {
             card.appendChild(createAbilitiesClueEl(candidate.abilities));
           }
         } else if (challenge.mode === "CRY") {
-          visualWrap.appendChild(createPokemonMysterySilhouette());
+          visualWrap.appendChild(createMysterySubstituteEl());
           card.appendChild(visualWrap);
 
           if (candidate.cryUrl) {
