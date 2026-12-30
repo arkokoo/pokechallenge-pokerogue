@@ -765,8 +765,8 @@ const UI_STRINGS: Record<string, { fr: string; en: string }> = {
     en: "Duel Arena",
   },
   duelsDesc: {
-    fr: "Mode Starters ou Enchères (10 000 Pokédollars), règles personnalisables (2v2, 1v1, Battle Stadium 3v3, Bo3) et spectateurs !",
-    en: "Starters or Auction mode (10,000 Pokédollars), customizable rules (2v2, 1v1, Battle Stadium 3v3, Bo3) and spectators!",
+    fr: "Modes Starters, Enchères ou Aléatoire, règles personnalisables (2v2, 1v1, 3v3, Bo3) et spectateurs.",
+    en: "Starters, Auction or Random modes, customizable rules (2v2, 1v1, 3v3, Bo3) and spectators.",
   },
   createPublicDuel: {
     fr: "Créer un duel public",
@@ -1086,6 +1086,26 @@ const UI_STRINGS: Record<string, { fr: string; en: string }> = {
     fr: "En cours",
     en: "In Progress",
   },
+  roomStatusWaiting: {
+    fr: "En attente",
+    en: "Open",
+  },
+  roomVisibilityPublic: {
+    fr: "Publique",
+    en: "Public",
+  },
+  roomVisibilityPrivate: {
+    fr: "Privée",
+    en: "Private",
+  },
+  hostTag: {
+    fr: "J1 · Hôte",
+    en: "P1 · Host",
+  },
+  playerTwoTag: {
+    fr: "J2 · Adversaire",
+    en: "P2 · Challenger",
+  },
   ashFormBadge: {
     fr: "Synergie",
     en: "Battle Bond",
@@ -1110,6 +1130,22 @@ const UI_STRINGS: Record<string, { fr: string; en: string }> = {
   ruleModeAuction: {
     fr: "Enchères",
     en: "Auction",
+  },
+  ruleModeRandom: {
+    fr: "Aléatoire",
+    en: "Random",
+  },
+  ruleModeDraftHint: {
+    fr: "Draft à l'aveugle · 3 choix par tour",
+    en: "Blind draft · 3 choices per turn",
+  },
+  ruleModeAuctionHint: {
+    fr: "Enchères à l'aveugle · budget 10 000 P$",
+    en: "Blind auctions · 10,000 P$ budget",
+  },
+  ruleModeRandomHint: {
+    fr: "Équipes 100 % aléatoires · direct au Team Builder",
+    en: "100% random teams · straight to Team Builder",
   },
   ruleClueTypeLabel: {
     fr: "Type d'indice",

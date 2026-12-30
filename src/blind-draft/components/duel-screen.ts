@@ -97,6 +97,18 @@ function formatBattleFormatLabel(fmt?: DuelBattleFormat): string {
   return t("ruleFormatDoubles");
 }
 
+function formatAcquisitionLabel(acq?: DuelAcquisitionMode): string {
+  if (acq === "RANDOM") return t("ruleModeRandom");
+  if (acq === "AUCTION") return t("ruleModeAuction");
+  return t("ruleModeDraft");
+}
+
+function formatAcquisitionHint(acq: DuelAcquisitionMode): string {
+  if (acq === "RANDOM") return t("ruleModeRandomHint");
+  if (acq === "AUCTION") return t("ruleModeAuctionHint");
+  return t("ruleModeDraftHint");
+}
+
 function getKitEffectiveDisplay(kit: SelectableKit, mon: RevealedPokemon, lang: "fr" | "en") {
   const isMega = Boolean(kit.megaAssets) && (kit.role === "MEGA" || Boolean(kit.megaForme));
   const isAlt = !isMega && Boolean(kit.altAssets);
@@ -272,16 +284,20 @@ export function renderDuelScreen(
   };
 
   const renderLobby = (host: HTMLElement, lobbyRooms: DuelLobbyRoom[]) => {
-    const hero = document.createElement("section");
-    hero.className = "bd-hero";
-    hero.innerHTML = `
-      <div>
+    // Top 2-Column Hub Deck: Create Duel (left) + Join by Code (right)
+    const hubTop = document.createElement("section");
+    hubTop.className = "bd-duel-hub-top";
+
+    const createCard = document.createElement("div");
+    createCard.className = "bd-duel-create-card";
+    createCard.innerHTML = `
+      <div class="bd-duel-create-copy">
         <h2>${t("duelsTitle")}</h2>
         <p>${t("duelsDesc")}</p>
       </div>
     `;
-    const ctaCol = document.createElement("div");
-    ctaCol.className = "bd-duel-cta-col";
+    const ctaRow = document.createElement("div");
+    ctaRow.className = "bd-duel-cta-row";
 
     const createPubBtn = document.createElement("button");
     createPubBtn.type = "button";
@@ -303,33 +319,36 @@ export function renderDuelScreen(
       sendRealtime({ type: "duel:create", isPublic: false });
     });
 
-    ctaCol.appendChild(createPubBtn);
-    ctaCol.appendChild(createPrivBtn);
-    hero.appendChild(ctaCol);
-    host.appendChild(hero);
+    ctaRow.appendChild(createPubBtn);
+    ctaRow.appendChild(createPrivBtn);
+    createCard.appendChild(ctaRow);
 
-    // Join by Room Code
-    const joinPanel = document.createElement("section");
-    joinPanel.className = "bd-calendar-section bd-duel-join-panel";
+    const joinCard = document.createElement("div");
+    joinCard.className = "bd-duel-join-card";
     const joinForm = document.createElement("form");
     joinForm.className = "bd-duel-join-form";
-    const lbl = document.createElement("span");
-    lbl.className = "bd-banner-title";
-    lbl.style.fontSize = "21px";
+
+    const lbl = document.createElement("div");
+    lbl.className = "bd-duel-join-title";
     lbl.textContent = t("joinByCodeLabel");
+
     const codeInput = document.createElement("input");
     codeInput.type = "text";
     codeInput.className = "bd-input bd-code-input";
     codeInput.placeholder = "ABCDEF";
     codeInput.maxLength = 6;
+
+    const joinBtnsRow = document.createElement("div");
+    joinBtnsRow.className = "bd-duel-join-actions";
+
     const joinBtn = document.createElement("button");
     joinBtn.type = "submit";
-    joinBtn.className = "bd-btn bd-btn-primary";
+    joinBtn.className = "bd-btn bd-btn-primary bd-btn-compact";
     joinBtn.textContent = t("joinBtn");
 
     const spectateCodeBtn = document.createElement("button");
     spectateCodeBtn.type = "button";
-    spectateCodeBtn.className = "bd-btn";
+    spectateCodeBtn.className = "bd-btn bd-btn-compact";
     spectateCodeBtn.textContent = t("spectateBtn");
     spectateCodeBtn.addEventListener("click", () => {
       const code = codeInput.value.trim().toUpperCase();
@@ -348,12 +367,16 @@ export function renderDuelScreen(
       sendRealtime({ type: "duel:join", code });
     });
 
+    joinBtnsRow.appendChild(joinBtn);
+    joinBtnsRow.appendChild(spectateCodeBtn);
     joinForm.appendChild(lbl);
     joinForm.appendChild(codeInput);
-    joinForm.appendChild(joinBtn);
-    joinForm.appendChild(spectateCodeBtn);
-    joinPanel.appendChild(joinForm);
-    host.appendChild(joinPanel);
+    joinForm.appendChild(joinBtnsRow);
+    joinCard.appendChild(joinForm);
+
+    hubTop.appendChild(createCard);
+    hubTop.appendChild(joinCard);
+    host.appendChild(hubTop);
 
     // Open Public Lobby Rooms
     const listSection = document.createElement("section");
@@ -366,10 +389,14 @@ export function renderDuelScreen(
     `;
 
     if (lobbyRooms.length === 0) {
+      const emptyBox = document.createElement("div");
+      emptyBox.className = "bd-duel-empty-box";
+      emptyBox.appendChild(createPokeballIcon("EMPTY", 28));
       const empty = document.createElement("p");
       empty.className = "bd-duel-empty";
       empty.textContent = t("noOpenRooms");
-      listSection.appendChild(empty);
+      emptyBox.appendChild(empty);
+      listSection.appendChild(emptyBox);
     } else {
       const list = document.createElement("div");
       list.className = "bd-duel-rooms-list";
@@ -377,30 +404,57 @@ export function renderDuelScreen(
         const card = document.createElement("div");
         card.className = "bd-duel-room-card";
 
-        const acqTag =
-          rm.settings?.acquisitionMode === "AUCTION"
-            ? t("ruleModeAuction")
-            : t("ruleModeDraft");
+        const acqMode: DuelAcquisitionMode = rm.settings?.acquisitionMode ?? "DRAFT";
+        const acqTag = formatAcquisitionLabel(acqMode);
         const fmtTag = formatBattleFormatLabel(rm.settings?.battleFormat);
         const boTag = rm.settings?.bo3 ? "Bo3" : "Bo1";
-        const draftTag = modeLabel(rm.settings?.draftMode ?? "RANDOM");
+        const draftTag =
+          acqMode !== "RANDOM" ? modeLabel(rm.settings?.draftMode ?? "RANDOM") : null;
         const isJoinable = rm.phase === "WAITING" && rm.playerCount < 2;
-        const specSuffix = rm.spectatorCount > 0 ? ` · ${rm.spectatorCount} spec.` : "";
         const titleLine = rm.opponentUsername
           ? `${rm.hostUsername} vs ${rm.opponentUsername}`
           : rm.hostUsername;
 
         const left = document.createElement("div");
         left.className = "bd-duel-room-host";
-        left.appendChild(
-          createAtlasPreviewCanvas(rm.hostAvatarPng, rm.hostAvatarJson, 48, false)
+
+        const avatarWell = document.createElement("div");
+        avatarWell.className = "bd-room-list-avatar";
+        avatarWell.appendChild(
+          createAtlasPreviewCanvas(rm.hostAvatarPng, rm.hostAvatarJson, 46, false)
         );
+        left.appendChild(avatarWell);
+
         const info = document.createElement("div");
+        info.className = "bd-duel-room-info";
+
+        const statusBadge = isJoinable
+          ? `<span class="bd-room-status-pill bd-room-status-open">${t("roomStatusWaiting")}</span>`
+          : `<span class="bd-room-status-pill bd-room-status-live">${t("roomStatusInProgress")}</span>`;
+
+        const modeClass =
+          acqMode === "RANDOM"
+            ? "bd-room-tag-teal"
+            : acqMode === "AUCTION"
+              ? "bd-room-tag-gold"
+              : "";
+
+        const tagsHtml = [
+          `<span class="bd-room-tag ${modeClass}">${acqTag}</span>`,
+          `<span class="bd-room-tag">${fmtTag}</span>`,
+          `<span class="bd-room-tag">${boTag}</span>`,
+          draftTag ? `<span class="bd-room-tag">${draftTag}</span>` : "",
+          `<span class="bd-room-tag bd-room-tag-code">${rm.code}</span>`,
+          rm.spectatorCount > 0
+            ? `<span class="bd-room-tag">${rm.spectatorCount} spec.</span>`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("");
+
         info.innerHTML = `
-          <div class="bd-duel-room-name">${titleLine}${
-            !isJoinable ? ` <span class="bd-room-live-pill">${t("roomStatusInProgress")}</span>` : ""
-          }</div>
-          <div class="bd-duel-room-meta">${acqTag} · ${fmtTag} · ${boTag} · ${draftTag} · Code: <strong>${rm.code}</strong>${specSuffix}</div>
+          <div class="bd-duel-room-name">${titleLine} ${statusBadge}</div>
+          <div class="bd-room-tags">${tagsHtml}</div>
         `;
         left.appendChild(info);
 
@@ -442,7 +496,7 @@ export function renderDuelScreen(
   };
 
   // =========================================================================
-  // Pre-Game Room Lobby: Players + Shareable Clickable Link + Live Custom Rules
+  // Pre-Game Room Lobby: Matchup Stage + Shareable Code + Clean Rules Console
   // =========================================================================
   const renderWaitingRoom = (host: HTMLElement, room: DuelRoomState) => {
     const isHost = room.myRole === "player" && room.mySlotIdx === 0;
@@ -451,17 +505,23 @@ export function renderDuelScreen(
     const p1 = room.players[0];
     const p2 = room.players[1];
     const settings = room.settings;
+    const curAcq: DuelAcquisitionMode = settings.acquisitionMode ?? "DRAFT";
     const inviteUrl = `${window.location.origin}${window.location.pathname}?duel=${room.code}`;
 
     const box = document.createElement("section");
     box.className = "bd-calendar-section bd-duel-room-lobby";
 
-    // Top Header: Clickable Room Code (copies invite link) + Leave
+    // Top Header: Visibility Pill + Clickable Room Code + Leave
     const topBar = document.createElement("div");
     topBar.className = "bd-room-lobby-top";
 
     const inviteBlock = document.createElement("div");
     inviteBlock.className = "bd-invite-row";
+
+    const visPill = document.createElement("span");
+    visPill.className = `bd-room-vis-pill${room.isPublic ? " bd-room-vis-public" : ""}`;
+    visPill.textContent = room.isPublic ? t("roomVisibilityPublic") : t("roomVisibilityPrivate");
+    inviteBlock.appendChild(visPill);
 
     const codeLinkEl = document.createElement("a");
     codeLinkEl.href = inviteUrl;
@@ -507,52 +567,80 @@ export function renderDuelScreen(
     topBar.appendChild(leaveBtn);
     box.appendChild(topBar);
 
-    // Matchup Players Cards
-    const playersGrid = document.createElement("div");
-    playersGrid.className = "bd-room-players-grid";
+    // Matchup Players Stage: [J1]  VS  [J2]
+    const matchup = document.createElement("div");
+    matchup.className = "bd-room-matchup";
 
-    const makePlayerCard = (pl: typeof p1 | null, slotLabel: string, allowKick: boolean) => {
+    const makePlayerCard = (
+      pl: typeof p1 | null,
+      slotLabel: string,
+      isHostSlot: boolean,
+      allowKick: boolean
+    ) => {
       const card = document.createElement("div");
-      card.className = `bd-room-player-card${pl ? " bd-room-player-filled" : ""}`;
+      card.className = `bd-room-player-card${pl ? " bd-room-player-filled" : ""}${
+        isHostSlot ? " bd-room-player-host" : ""
+      }`;
+
+      const avatarWell = document.createElement("div");
+      avatarWell.className = "bd-room-avatar-well";
       if (pl) {
-        card.appendChild(createAtlasPreviewCanvas(pl.avatarPng, pl.avatarJson, 68, true));
-        const meta = document.createElement("div");
-        meta.style.flex = "1";
-        meta.style.minWidth = "0";
+        avatarWell.appendChild(createAtlasPreviewCanvas(pl.avatarPng, pl.avatarJson, 64, true));
+      } else {
+        avatarWell.appendChild(createPokeballIcon("EMPTY", 30));
+      }
+      card.appendChild(avatarWell);
+
+      const meta = document.createElement("div");
+      meta.className = "bd-room-player-meta";
+      if (pl) {
         meta.innerHTML = `
-          <div class="bd-room-player-slot">${slotLabel}</div>
+          <div class="bd-room-player-slot${isHostSlot ? " bd-room-slot-host" : ""}">${slotLabel}</div>
           <div class="bd-room-player-name">${pl.username}</div>
         `;
-        card.appendChild(meta);
-        if (allowKick) {
-          const kickBtn = document.createElement("button");
-          kickBtn.type = "button";
-          kickBtn.className = "bd-btn bd-btn-danger bd-btn-compact";
-          kickBtn.textContent = t("kickBtn");
-          kickBtn.addEventListener("click", () => {
-            playSfx("error");
-            sendRealtime({ type: "duel:kick", targetUserId: pl.userId });
-          });
-          card.appendChild(kickBtn);
-        }
       } else {
-        card.appendChild(createPokeballIcon("EMPTY", 34));
-        const meta = document.createElement("div");
-        meta.style.flex = "1";
         meta.innerHTML = `
           <div class="bd-room-player-slot">${slotLabel}</div>
           <div class="bd-room-player-wait">${t("waitingOpponentTitle")}</div>
         `;
-        card.appendChild(meta);
       }
+      card.appendChild(meta);
+
+      if (pl && allowKick) {
+        const kickBtn = document.createElement("button");
+        kickBtn.type = "button";
+        kickBtn.className = "bd-btn bd-btn-danger bd-btn-compact";
+        kickBtn.textContent = t("kickBtn");
+        kickBtn.addEventListener("click", () => {
+          playSfx("error");
+          sendRealtime({ type: "duel:kick", targetUserId: pl.userId });
+        });
+        card.appendChild(kickBtn);
+      } else if (!pl && isSpectator) {
+        const takeBtn = document.createElement("button");
+        takeBtn.type = "button";
+        takeBtn.className = "bd-btn bd-btn-primary bd-btn-compact";
+        takeBtn.textContent = t("takePlayerSeatBtn");
+        takeBtn.addEventListener("click", () => {
+          playSfx("select");
+          sendRealtime({ type: "duel:switch_role", role: "player" });
+        });
+        card.appendChild(takeBtn);
+      }
+
       return card;
     };
 
-    playersGrid.appendChild(makePlayerCard(p1, "J1 (Host)", false));
-    playersGrid.appendChild(makePlayerCard(p2, "J2", isHost && Boolean(p2)));
-    box.appendChild(playersGrid);
+    const vsBadge = document.createElement("div");
+    vsBadge.className = "bd-room-vs-badge";
+    vsBadge.textContent = "VS";
 
-    // Spectators Strip & Role Switch (J2 <-> Spectator)
+    matchup.appendChild(makePlayerCard(p1, t("hostTag"), true, false));
+    matchup.appendChild(vsBadge);
+    matchup.appendChild(makePlayerCard(p2, t("playerTwoTag"), false, isHost && Boolean(p2)));
+    box.appendChild(matchup);
+
+    // Compact Spectators Strip (always neat, only expands when spectators or role switch exist)
     const specBar = document.createElement("div");
     specBar.className = "bd-spectators-bar";
     const specHead = document.createElement("div");
@@ -569,16 +657,6 @@ export function renderDuelScreen(
         sendRealtime({ type: "duel:switch_role", role: "spectator" });
       });
       specHead.appendChild(toSpecBtn);
-    } else if (isSpectator && !p2) {
-      const toPlayerBtn = document.createElement("button");
-      toPlayerBtn.type = "button";
-      toPlayerBtn.className = "bd-btn bd-btn-primary bd-btn-compact";
-      toPlayerBtn.textContent = t("takePlayerSeatBtn");
-      toPlayerBtn.addEventListener("click", () => {
-        playSfx("select");
-        sendRealtime({ type: "duel:switch_role", role: "player" });
-      });
-      specHead.appendChild(toPlayerBtn);
     }
     specBar.appendChild(specHead);
 
@@ -609,7 +687,7 @@ export function renderDuelScreen(
     }
     box.appendChild(specBar);
 
-    // Live Room Rules Panel
+    // Live Room Rules Console
     const rulesBox = document.createElement("div");
     rulesBox.className = "bd-rules-panel";
     rulesBox.innerHTML = `
@@ -628,17 +706,22 @@ export function renderDuelScreen(
       sendRealtime({ type: "duel:update_settings", settings: patch });
     };
 
-    // 0. Selection Mode (Draft vs Enchères / Auction)
+    // 1. Selection Mode (Starters / Enchères / Aléatoire) — Full Width Highlight Row
     const acqField = document.createElement("div");
-    acqField.className = "bd-rule-item";
-    acqField.innerHTML = `<span class="bd-rule-label">${t("ruleAcquisitionLabel")}</span>`;
+    acqField.className = "bd-rule-item bd-rule-item-wide bd-rule-item-featured";
+    acqField.innerHTML = `
+      <div class="bd-rule-head-line">
+        <span class="bd-rule-label">${t("ruleAcquisitionLabel")}</span>
+        <span class="bd-rule-hint">${formatAcquisitionHint(curAcq)}</span>
+      </div>
+    `;
     const acqBtns = document.createElement("div");
     acqBtns.className = "bd-rule-seg";
-    const curAcq: DuelAcquisitionMode = settings.acquisitionMode ?? "DRAFT";
     (
       [
         ["DRAFT", t("ruleModeDraft")],
         ["AUCTION", t("ruleModeAuction")],
+        ["RANDOM", t("ruleModeRandom")],
       ] as [DuelAcquisitionMode, string][]
     ).forEach(([val, lbl]) => {
       const b = document.createElement("button");
@@ -652,7 +735,62 @@ export function renderDuelScreen(
     acqField.appendChild(acqBtns);
     rulesGrid.appendChild(acqField);
 
-    // 1. Match Series (Bo1 / Bo3) -> sits right beside Selection Mode
+    // 2. Clue Type — ONLY shown for Starters & Enchères (hidden in Aléatoire!)
+    if (curAcq !== "RANDOM") {
+      const draftField = document.createElement("div");
+      draftField.className = "bd-rule-item bd-rule-item-wide";
+      draftField.innerHTML = `<span class="bd-rule-label">${
+        curAcq === "AUCTION" ? t("ruleClueTypeLabel") : t("ruleDraftModeLabel")
+      }</span>`;
+      const draftBtns = document.createElement("div");
+      draftBtns.className = "bd-rule-seg";
+      (
+        [
+          ["RANDOM", t("ruleDraftRandom")],
+          ["EGG_COLORS", t("duelModeEgg")],
+          ["POKEDEX_DESC", t("duelModeDesc")],
+          ["CRY", t("duelModeCry")],
+          ["MOVESET", t("duelModeMoveset")],
+          ["ABILITY", t("duelModeAbility")],
+        ] as [DuelDraftModeSetting, string][]
+      ).forEach(([val, lbl]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.disabled = !isHost;
+        b.className = `bd-rule-opt${settings.draftMode === val ? " bd-rule-opt-active" : ""}`;
+        b.textContent = lbl;
+        b.addEventListener("click", () => sendSetting({ draftMode: val }));
+        draftBtns.appendChild(b);
+      });
+      draftField.appendChild(draftBtns);
+      rulesGrid.appendChild(draftField);
+    }
+
+    // 3. Battle Format (2v2 Doubles 6v6 / 1v1 Singles 6v6 / Battle Stadium Singles 3v3)
+    const fmtField = document.createElement("div");
+    fmtField.className = "bd-rule-item";
+    fmtField.innerHTML = `<span class="bd-rule-label">${t("ruleFormatLabel")}</span>`;
+    const fmtBtns = document.createElement("div");
+    fmtBtns.className = "bd-rule-seg";
+    (
+      [
+        ["doubles", t("ruleFormatDoubles")],
+        ["singles", t("ruleFormatSingles")],
+        ["bss3v3", t("ruleFormatBss3v3")],
+      ] as [DuelBattleFormat, string][]
+    ).forEach(([val, lbl]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.disabled = !isHost;
+      b.className = `bd-rule-opt${settings.battleFormat === val ? " bd-rule-opt-active" : ""}`;
+      b.textContent = lbl;
+      b.addEventListener("click", () => sendSetting({ battleFormat: val }));
+      fmtBtns.appendChild(b);
+    });
+    fmtField.appendChild(fmtBtns);
+    rulesGrid.appendChild(fmtField);
+
+    // 4. Match Series (Bo1 / Bo3)
     const boField = document.createElement("div");
     boField.className = "bd-rule-item";
     boField.innerHTML = `<span class="bd-rule-label">${t("ruleSeriesLabel")}</span>`;
@@ -675,60 +813,7 @@ export function renderDuelScreen(
     boField.appendChild(boBtns);
     rulesGrid.appendChild(boField);
 
-    // 2. Battle Format (2v2 Doubles 6v6 / 1v1 Singles 6v6 / Battle Stadium Singles 3v3)
-    const fmtField = document.createElement("div");
-    fmtField.className = "bd-rule-item bd-rule-item-wide";
-    fmtField.innerHTML = `<span class="bd-rule-label">${t("ruleFormatLabel")}</span>`;
-    const fmtBtns = document.createElement("div");
-    fmtBtns.className = "bd-rule-seg";
-    (
-      [
-        ["doubles", t("ruleFormatDoubles")],
-        ["singles", t("ruleFormatSingles")],
-        ["bss3v3", t("ruleFormatBss3v3")],
-      ] as [DuelBattleFormat, string][]
-    ).forEach(([val, lbl]) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.disabled = !isHost;
-      b.className = `bd-rule-opt${settings.battleFormat === val ? " bd-rule-opt-active" : ""}`;
-      b.textContent = lbl;
-      b.addEventListener("click", () => sendSetting({ battleFormat: val }));
-      fmtBtns.appendChild(b);
-    });
-    fmtField.appendChild(fmtBtns);
-    rulesGrid.appendChild(fmtField);
-
-    // 3. Clue Type (Random / Egg Colors / Pokédex / Cry / Moveset / Ability)
-    const draftField = document.createElement("div");
-    draftField.className = "bd-rule-item bd-rule-item-wide";
-    draftField.innerHTML = `<span class="bd-rule-label">${
-      curAcq === "AUCTION" ? t("ruleClueTypeLabel") : t("ruleDraftModeLabel")
-    }</span>`;
-    const draftBtns = document.createElement("div");
-    draftBtns.className = "bd-rule-seg";
-    (
-      [
-        ["RANDOM", t("ruleDraftRandom")],
-        ["EGG_COLORS", t("duelModeEgg")],
-        ["POKEDEX_DESC", t("duelModeDesc")],
-        ["CRY", t("duelModeCry")],
-        ["MOVESET", t("duelModeMoveset")],
-        ["ABILITY", t("duelModeAbility")],
-      ] as [DuelDraftModeSetting, string][]
-    ).forEach(([val, lbl]) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.disabled = !isHost;
-      b.className = `bd-rule-opt${settings.draftMode === val ? " bd-rule-opt-active" : ""}`;
-      b.textContent = lbl;
-      b.addEventListener("click", () => sendSetting({ draftMode: val }));
-      draftBtns.appendChild(b);
-    });
-    draftField.appendChild(draftBtns);
-    rulesGrid.appendChild(draftField);
-
-    // 4. Turn Timer (Off / 30s / 45s / 60s / 90s)
+    // 5. Turn Timer (Off / 30s / 45s / 60s / 90s)
     const timerField = document.createElement("div");
     timerField.className = "bd-rule-item";
     timerField.innerHTML = `<span class="bd-rule-label">${t("ruleTimerLabel")}</span>`;
@@ -754,7 +839,7 @@ export function renderDuelScreen(
     timerField.appendChild(timerBtns);
     rulesGrid.appendChild(timerField);
 
-    // 5. Shared Battle Music selector (default Random = same random track for both players!)
+    // 6. Shared Battle Music selector
     const bgmField = document.createElement("div");
     bgmField.className = "bd-rule-item";
     bgmField.innerHTML = `<span class="bd-rule-label">${t("ruleBgmLabel")}</span>`;
@@ -797,8 +882,7 @@ export function renderDuelScreen(
       launchBar.appendChild(startBtn);
     } else {
       const waitTxt = document.createElement("div");
-      waitTxt.className = "bd-banner-sub";
-      waitTxt.style.fontSize = "18px";
+      waitTxt.className = "bd-room-wait-pill";
       waitTxt.textContent = t("waitingHostStart");
       launchBar.appendChild(waitTxt);
     }

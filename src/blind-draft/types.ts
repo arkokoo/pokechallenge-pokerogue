@@ -306,7 +306,7 @@ export type MedalTier = "MASTER_BALL" | "HYPER_BALL" | "POKE_BALL" | "EMPTY";
 // ============================================================================
 
 export type DuelBattleFormat = "doubles" | "singles" | "bss3v3";
-export type DuelAcquisitionMode = "DRAFT" | "AUCTION";
+export type DuelAcquisitionMode = "DRAFT" | "AUCTION" | "RANDOM";
 export type DuelDraftModeSetting = "RANDOM" | ChallengeMode;
 
 export interface DuelSettings {
