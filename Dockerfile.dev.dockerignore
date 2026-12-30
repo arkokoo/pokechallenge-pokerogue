@@ -1,0 +1,10 @@
+.git
+node_modules
+assets
+locales
+test
+docs
+dist
+*.log
+.env.local
+.env.*.local

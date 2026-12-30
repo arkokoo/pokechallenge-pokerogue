@@ -213,16 +213,45 @@ export function renderMoveCategoryIconHtml(
   return `<span class="bd-cat-icon bd-cat-icon-${key}${sizeCls}" role="img" aria-label="${label}" title="${label}"></span>`;
 }
 
+export interface MiniPokemonIconForm {
+  /** Optional form atlas PNG path (e.g. "/images/pokemon/445-mega-z.png" or "/images/pokemon/2658-ash.png"). */
+  atlasPng?: string | null;
+}
+
 /**
- * Renders PokéRogue's crisp 40x30 mini pixel-art Pokémon party icon.
+ * Renders PokéRogue's crisp 40x30 mini pixel-art Pokémon party icon,
+ * resolving form-specific Mega / Ash-Greninja mini icons when provided.
  */
-export function createMiniPokemonIcon(pokemonId: number, alt: string): HTMLImageElement {
-  const gen = getPokemonIconGen(pokemonId);
+export function createMiniPokemonIcon(
+  pokemonId: number,
+  alt: string,
+  form?: MiniPokemonIconForm
+): HTMLImageElement {
+  const baseGen = getPokemonIconGen(pokemonId);
+  const baseSrc = `./images/pokemon/icons/${baseGen}/${pokemonId}.png`;
+  let src = baseSrc;
+
+  if (form?.atlasPng) {
+    const match = form.atlasPng.match(/\/([^/]+)\.png$/i);
+    if (match) {
+      const stem = match[1];
+      // Ash-Greninja (2658-ash) is stored in icons/7/ in PokéRogue assets; Mega forms live in icons/{baseGen}/
+      const iconGen = stem.startsWith("2658") ? 7 : baseGen;
+      src = `./images/pokemon/icons/${iconGen}/${stem}.png`;
+    }
+  }
+
   const img = document.createElement("img");
-  img.src = `./images/pokemon/icons/${gen}/${pokemonId}.png`;
+  img.src = src;
   img.alt = alt;
   img.width = 40;
   img.height = 30;
   img.className = "bd-pixel-img bd-mini-pkmn-icon";
+  if (src !== baseSrc) {
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = baseSrc;
+    };
+  }
   return img;
 }

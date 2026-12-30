@@ -24,7 +24,7 @@ export function createMovesetClueEl(moves: string[]): HTMLElement {
 
     const pill = document.createElement("div");
     pill.className = "bd-clue-move-pill";
-    pill.style.background = `linear-gradient(180deg, ${meta.typeColor} 0%, color-mix(in srgb, ${meta.typeColor} 68%, #090d1a) 100%)`;
+    pill.style.setProperty("--bd-move-col", meta.typeColor);
     pill.innerHTML = `
       <span class="bd-clue-move-name">${meta.name}</span>
       ${renderMoveCategoryIconHtml(meta.category, meta.categoryLabel, "sm")}

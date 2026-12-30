@@ -124,21 +124,27 @@ function computeVisibleBounds(
   return { minX, maxX, minY, maxY };
 }
 
-function createTrainerVsCanvas(
+function createTrainerVsPair(
   atlas: LoadedTrainerAtlas | null,
   canvasW: number,
   canvasH: number,
   animate: boolean
-): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvasW;
-  canvas.height = canvasH;
-  canvas.className = "bd-vs-trainer-canvas bd-pixel-img";
+): { echo: HTMLCanvasElement; main: HTMLCanvasElement } {
+  const echo = document.createElement("canvas");
+  echo.width = canvasW;
+  echo.height = canvasH;
+  echo.className = "bd-vs-trainer-canvas bd-pixel-img bd-vs-trainer-echo";
 
-  if (!atlas || atlas.frames.length === 0) return canvas;
+  const main = document.createElement("canvas");
+  main.width = canvasW;
+  main.height = canvasH;
+  main.className = "bd-vs-trainer-canvas bd-pixel-img";
 
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
+  if (!atlas || atlas.frames.length === 0) return { echo, main };
+
+  const echoCtx = echo.getContext("2d");
+  const mainCtx = main.getContext("2d");
+  if (!echoCtx || !mainCtx) return { echo, main };
 
   // Measure actual non-transparent silhouette of frame 0 so EVERY trainer scales to the exact same visual height!
   const refFrame = atlas.frames[0];
@@ -167,9 +173,11 @@ function createTrainerVsCanvas(
     const dw = Math.round(f.frame.w * scale);
     const dh = Math.round(f.frame.h * scale);
 
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, canvasW, canvasH);
-    ctx.drawImage(atlas.img, f.frame.x, f.frame.y, f.frame.w, f.frame.h, dx, dy, dw, dh);
+    for (const ctx of [echoCtx, mainCtx]) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, canvasW, canvasH);
+      ctx.drawImage(atlas.img, f.frame.x, f.frame.y, f.frame.w, f.frame.h, dx, dy, dw, dh);
+    }
   };
 
   let idx = 0;
@@ -177,7 +185,7 @@ function createTrainerVsCanvas(
 
   if (animate && atlas.frames.length > 1) {
     const timer = window.setInterval(() => {
-      if (!canvas.isConnected) {
+      if (!main.isConnected) {
         window.clearInterval(timer);
         return;
       }
@@ -186,7 +194,7 @@ function createTrainerVsCanvas(
     }, 85);
   }
 
-  return canvas;
+  return { echo, main };
 }
 
 export interface PlayVsIntroOptions {
@@ -236,9 +244,7 @@ export async function playVsIntro(opts: PlayVsIntroOptions): Promise<void> {
 
   const leftSpriteWrap = document.createElement("div");
   leftSpriteWrap.className = "bd-vs-sprite-wrap bd-vs-sprite-left";
-  const leftEcho = createTrainerVsCanvas(playerAtlas, 240, 248, false);
-  leftEcho.classList.add("bd-vs-trainer-echo");
-  const leftMain = createTrainerVsCanvas(playerAtlas, 240, 248, true);
+  const { echo: leftEcho, main: leftMain } = createTrainerVsPair(playerAtlas, 240, 248, true);
   leftSpriteWrap.appendChild(leftEcho);
   leftSpriteWrap.appendChild(leftMain);
   leftSide.appendChild(leftSpriteWrap);
@@ -267,9 +273,7 @@ export async function playVsIntro(opts: PlayVsIntroOptions): Promise<void> {
 
   const rightSpriteWrap = document.createElement("div");
   rightSpriteWrap.className = "bd-vs-sprite-wrap bd-vs-sprite-right";
-  const rightEcho = createTrainerVsCanvas(enemyAtlas, 240, 248, false);
-  rightEcho.classList.add("bd-vs-trainer-echo");
-  const rightMain = createTrainerVsCanvas(enemyAtlas, 240, 248, true);
+  const { echo: rightEcho, main: rightMain } = createTrainerVsPair(enemyAtlas, 240, 248, true);
   rightSpriteWrap.appendChild(rightEcho);
   rightSpriteWrap.appendChild(rightMain);
   rightSide.appendChild(rightSpriteWrap);
@@ -382,14 +386,16 @@ export interface PlayBattleOutcomeOptions {
   playerAliveCount: number;
   enemyTeamCount: number;
   enemyAliveCount: number;
+  actionLabel: string;
+  onAction: () => void;
   isCancelled: () => boolean;
-  onRevealBehind?: () => void;
 }
 
 /**
  * Plays a full-stage Champion-style Victory / Defeat cut-in splash animation
  * mirroring the Gen 4/5 VS intro (diagonal split-screen, speedlines, trainer sprites,
- * glowing seam, camera-shake title crest impact, and split-wipe reveal into the result card).
+ * glowing seam, camera-shake title crest impact) and keeps the animation live
+ * until the player clicks the action button to return to the lobby.
  */
 export async function playBattleOutcomeSplash(opts: PlayBattleOutcomeOptions): Promise<void> {
   const {
@@ -401,8 +407,9 @@ export async function playBattleOutcomeSplash(opts: PlayBattleOutcomeOptions): P
     playerAliveCount,
     enemyTeamCount,
     enemyAliveCount,
+    actionLabel,
+    onAction,
     isCancelled,
-    onRevealBehind,
   } = opts;
   if (isCancelled()) return;
 
@@ -452,9 +459,7 @@ export async function playBattleOutcomeSplash(opts: PlayBattleOutcomeOptions): P
   leftSpriteWrap.className = `bd-vs-sprite-wrap bd-vs-sprite-left ${
     won ? "bd-outcome-sprite-winner" : "bd-outcome-sprite-defeated"
   }`;
-  const leftEcho = createTrainerVsCanvas(playerAtlas, 240, 248, false);
-  leftEcho.classList.add("bd-vs-trainer-echo");
-  const leftMain = createTrainerVsCanvas(playerAtlas, 240, 248, won);
+  const { echo: leftEcho, main: leftMain } = createTrainerVsPair(playerAtlas, 240, 248, won);
   leftSpriteWrap.appendChild(leftEcho);
   leftSpriteWrap.appendChild(leftMain);
   leftSide.appendChild(leftSpriteWrap);
@@ -482,9 +487,7 @@ export async function playBattleOutcomeSplash(opts: PlayBattleOutcomeOptions): P
   rightSpriteWrap.className = `bd-vs-sprite-wrap bd-vs-sprite-right ${
     won ? "bd-outcome-sprite-defeated" : "bd-outcome-sprite-winner"
   }`;
-  const rightEcho = createTrainerVsCanvas(enemyAtlas, 240, 248, false);
-  rightEcho.classList.add("bd-vs-trainer-echo");
-  const rightMain = createTrainerVsCanvas(enemyAtlas, 240, 248, !won);
+  const { echo: rightEcho, main: rightMain } = createTrainerVsPair(enemyAtlas, 240, 248, !won);
   rightSpriteWrap.appendChild(rightEcho);
   rightSpriteWrap.appendChild(rightMain);
   rightSide.appendChild(rightSpriteWrap);
@@ -531,7 +534,16 @@ export async function playBattleOutcomeSplash(opts: PlayBattleOutcomeOptions): P
     </div>
   `;
 
-  // Impact & Exit flash layer
+  // Return-to-Lobby action button mounted right inside the persistent splash
+  const actionBar = document.createElement("div");
+  actionBar.className = "bd-outcome-action-bar";
+  const actionBtn = document.createElement("button");
+  actionBtn.type = "button";
+  actionBtn.className = "bd-btn bd-btn-primary bd-outcome-action-btn";
+  actionBtn.textContent = actionLabel;
+  actionBar.appendChild(actionBtn);
+
+  // Impact flash layer
   const flash = document.createElement("div");
   flash.className = "bd-vs-flash";
 
@@ -541,65 +553,24 @@ export async function playBattleOutcomeSplash(opts: PlayBattleOutcomeOptions): P
   overlay.appendChild(barTop);
   overlay.appendChild(barBot);
   overlay.appendChild(emblem);
+  overlay.appendChild(actionBar);
   overlay.appendChild(flash);
 
   stageWrap.appendChild(overlay);
   playSfx(won ? "tera" : "hit_super");
 
-  await new Promise<void>((resolve) => {
-    let finished = false;
-    let revealed = false;
-    const timers: number[] = [];
+  let acted = false;
+  const impactTimer = window.setTimeout(() => {
+    if (isCancelled() || acted || !overlay.isConnected) return;
+    playSfx(won ? "victory" : "defeat");
+    overlay.classList.add("bd-vs-impact");
+  }, 280);
 
-    const ensureRevealed = () => {
-      if (revealed || isCancelled()) return;
-      revealed = true;
-      onRevealBehind?.();
-    };
-
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      for (const id of timers) window.clearTimeout(id);
-      ensureRevealed();
-      overlay.remove();
-      resolve();
-    };
-
-    overlay.addEventListener("click", finish, { once: true });
-
-    // Impact clash when the Victory/Defeat crest slams down (~280ms)
-    timers.push(
-      window.setTimeout(() => {
-        if (isCancelled() || finished) {
-          finish();
-          return;
-        }
-        playSfx(won ? "victory" : "defeat");
-        overlay.classList.add("bd-vs-impact");
-        // Mount result card cleanly behind the opaque splash before the exit split-wipe
-        ensureRevealed();
-      }, 280)
-    );
-
-    // Split-wipe exit reveal (~1950ms) exposing the result modal behind
-    timers.push(
-      window.setTimeout(() => {
-        if (isCancelled() || finished) {
-          finish();
-          return;
-        }
-        ensureRevealed();
-        playSfx("pb_throw");
-        overlay.classList.add("bd-vs-exit");
-      }, 1950)
-    );
-
-    // Remove overlay right after wipe completes (~2330ms)
-    timers.push(
-      window.setTimeout(() => {
-        finish();
-      }, 2330)
-    );
+  actionBtn.addEventListener("click", () => {
+    if (acted) return;
+    acted = true;
+    window.clearTimeout(impactTimer);
+    playSfx("select");
+    onAction();
   });
 }

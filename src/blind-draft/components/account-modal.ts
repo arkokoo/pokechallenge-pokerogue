@@ -32,7 +32,15 @@ function createGoogleSvg(): string {
   </svg>`;
 }
 
-export function openLoginModal(onLoggedIn: (res: AuthMeResponse) => void): void {
+export interface OpenLoginModalOptions {
+  initialError?: string;
+  returnPath?: string;
+}
+
+export function openLoginModal(
+  onLoggedIn: (res: AuthMeResponse) => void,
+  opts?: OpenLoginModalOptions
+): void {
   const existing = document.getElementById("bd-auth-overlay");
   if (existing) existing.remove();
 
@@ -69,6 +77,21 @@ export function openLoginModal(onLoggedIn: (res: AuthMeResponse) => void): void 
   const showError = (msg: string) => {
     errEl.textContent = msg;
     errEl.style.display = "block";
+  };
+
+  if (opts?.initialError) {
+    showError(opts.initialError);
+  }
+
+  const buildOAuthUrl = (provider: AuthProvider): string => {
+    const base = `${API_BASE_URL}/api/auth/${provider}`;
+    const candidate =
+      opts?.returnPath ||
+      (window.location.search ? `${window.location.pathname}${window.location.search}` : "");
+    if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && candidate !== "/") {
+      return `${base}?next=${encodeURIComponent(candidate)}`;
+    }
+    return base;
   };
 
   const close = () => {
@@ -132,14 +155,14 @@ export function openLoginModal(onLoggedIn: (res: AuthMeResponse) => void): void 
     discordBtn.addEventListener("click", () => {
       playSfx("select");
       if (cfg.discordConfigured) {
-        window.location.href = `${API_BASE_URL}/api/auth/discord`;
+        window.location.href = buildOAuthUrl("discord");
       } else if (cfg.allowDevAuth) {
         devProvider = "discord";
         devForm.style.display = "flex";
         devSubmit.textContent = t("continueDiscord");
         devInput.focus();
       } else {
-        showError("Discord OAuth is not configured.");
+        showError(t("oauthNotConfigured", { provider: "Discord" }));
       }
     });
 
@@ -150,14 +173,14 @@ export function openLoginModal(onLoggedIn: (res: AuthMeResponse) => void): void 
     googleBtn.addEventListener("click", () => {
       playSfx("select");
       if (cfg.googleConfigured) {
-        window.location.href = `${API_BASE_URL}/api/auth/google`;
+        window.location.href = buildOAuthUrl("google");
       } else if (cfg.allowDevAuth) {
         devProvider = "google";
         devForm.style.display = "flex";
         devSubmit.textContent = t("continueGoogle");
         devInput.focus();
       } else {
-        showError("Google OAuth is not configured.");
+        showError(t("oauthNotConfigured", { provider: "Google" }));
       }
     });
 

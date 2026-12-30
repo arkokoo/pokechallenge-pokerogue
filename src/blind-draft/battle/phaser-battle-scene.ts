@@ -17,7 +17,7 @@ import {
   translateVolatile,
   TYPE_COLORS,
 } from "../i18n";
-import { createPokeballIcon, getMedalLabel } from "../components/pokeball-icon";
+import { createPokeballIcon } from "../components/pokeball-icon";
 import { createMegaBraceletIcon, createTeraCrystalIcon } from "../components/gimmick-icons";
 import {
   createMiniPokemonIcon,
@@ -50,22 +50,25 @@ import { playPokerogueMoveAnim } from "./pokerogue-move-anim";
 
 /**
  * Exact PokéRogue native 320×132 arena field coordinates (3x integer-scaled -> 960×396).
+ * Ground battle discs in arena_a/arena_b sit at:
+ *   - Player disc (arena_a): x=[44..163] (cx=104), standing surface y=[120..131]
+ *   - Enemy disc  (arena_b): x=[152..279] (cx=216), standing surface y=[64..84] (rim bottom y=89)
  * Supports both Singles (1v1) and Doubles (2v2).
  */
 const FIELD_SCALE = 3;
 
 const SINGLES_POS: Record<FieldSlotKey, { x: number; y: number }> = {
-  "player:a": { x: 104, y: 138 },
-  "player:b": { x: 104, y: 138 },
-  "enemy:a": { x: 216, y: 86 },
-  "enemy:b": { x: 216, y: 86 },
+  "player:a": { x: 104, y: 129 },
+  "player:b": { x: 104, y: 129 },
+  "enemy:a": { x: 216, y: 78 },
+  "enemy:b": { x: 216, y: 78 },
 };
 
 const DOUBLES_POS: Record<FieldSlotKey, { x: number; y: number }> = {
-  "player:a": { x: 76, y: 134 },
-  "player:b": { x: 134, y: 142 },
-  "enemy:a": { x: 184, y: 81 },
-  "enemy:b": { x: 244, y: 90 },
+  "player:a": { x: 80, y: 128 },
+  "player:b": { x: 128, y: 131 },
+  "enemy:a": { x: 192, y: 74 },
+  "enemy:b": { x: 242, y: 80 },
 };
 
 class BlindDraftBattleScene extends Phaser.Scene {
@@ -75,6 +78,7 @@ class BlindDraftBattleScene extends Phaser.Scene {
 
   private fieldContainer!: Phaser.GameObjects.Container;
   private sprites = new Map<FieldSlotKey, Phaser.GameObjects.Sprite>();
+  private shadows = new Map<FieldSlotKey, Phaser.GameObjects.Ellipse>();
 
   private pokemonByEnName = new Map<string, RevealedPokemon>();
   private megaActiveByKey = new Set<string>();
@@ -103,6 +107,56 @@ class BlindDraftBattleScene extends Phaser.Scene {
   private getAnchor(side: RelativeSide, slot: ActiveSlotId): { x: number; y: number } {
     const key: FieldSlotKey = `${side}:${slot}`;
     return this.isDoubles ? DOUBLES_POS[key] : SINGLES_POS[key];
+  }
+
+  /**
+   * Computes perspective-accurate scale for a Pokémon sprite on its battle disc,
+   * automatically clamping tall sprites so heads/flames never clip above the top edge (y=3).
+   */
+  private computeSpriteScale(
+    side: RelativeSide,
+    anchorY: number,
+    textureKey: string
+  ): { scale: number; shadowW: number; shadowH: number } {
+    const baseScale = this.isDoubles
+      ? side === "enemy"
+        ? 0.78
+        : 0.82
+      : side === "enemy"
+        ? 0.88
+        : 0.96;
+
+    let frameW = 64;
+    let effectiveH = 64;
+    if (this.textures.exists(textureKey)) {
+      const tex = this.textures.get(textureKey);
+      const names = tex.getFrameNames().filter((n) => n !== "__BASE").sort();
+      const firstFrame = names.length > 0 ? tex.get(names[0]) : tex.get("__BASE");
+      if (firstFrame) {
+        frameW = firstFrame.cutWidth || firstFrame.width || 64;
+        const realH = firstFrame.realHeight || firstFrame.height || 64;
+        const topTrim = firstFrame.y || 0;
+        effectiveH = Math.max(24, realH - topTrim);
+      }
+    }
+
+    const maxAllowedH = Math.max(36, anchorY - 3);
+    const fitScale =
+      effectiveH * baseScale > maxAllowedH
+        ? Math.max(0.55, maxAllowedH / effectiveH)
+        : baseScale;
+    const scale = Math.min(baseScale, fitScale);
+    const shadowW = Math.max(24, Math.min(56, Math.round(frameW * scale * 0.68)));
+    const shadowH = Math.max(7, Math.round(shadowW * 0.27));
+    return { scale, shadowW, shadowH };
+  }
+
+  private destroyShadow(key: FieldSlotKey): void {
+    const prevShadow = this.shadows.get(key);
+    if (prevShadow) {
+      prevShadow.destroy();
+      this.shadows.delete(key);
+    }
   }
 
   preload(): void {
@@ -216,7 +270,7 @@ class BlindDraftBattleScene extends Phaser.Scene {
 
   async animateSwitch(side: RelativeSide, slot: ActiveSlotId, speciesEn: string): Promise<void> {
     if (this.destroyed || !this.sceneCreated) return;
-    const baseName = speciesEn.replace(/-(Mega(-[XY])?|Bond|Ash)$/i, "");
+    const baseName = speciesEn.replace(/-(Mega(-[XYZ])?|Bond|Ash)$/i, "");
     const mon =
       this.pokemonByEnName.get(speciesEn.toLowerCase()) ??
       this.pokemonByEnName.get(baseName.toLowerCase());
@@ -240,24 +294,30 @@ class BlindDraftBattleScene extends Phaser.Scene {
     if (!this.textures.exists(textureKey)) return;
 
     const prevSprite = this.sprites.get(key);
+    const prevShadow = this.shadows.get(key);
     if (prevSprite && prevSprite.active && prevSprite.alpha > 0) {
       await new Promise<void>((resolve) => {
+        const targets: Phaser.GameObjects.GameObject[] = [prevSprite];
+        if (prevShadow && prevShadow.active) targets.push(prevShadow);
         this.tweens.add({
-          targets: prevSprite,
+          targets,
           scale: 0.1,
           alpha: 0,
           duration: 160,
           ease: "Quad.easeIn",
           onComplete: () => {
             prevSprite.destroy();
+            prevShadow?.destroy();
             resolve();
           },
         });
       });
-    } else if (prevSprite) {
-      prevSprite.destroy();
+    } else {
+      prevSprite?.destroy();
+      prevShadow?.destroy();
     }
     this.sprites.delete(key);
+    this.shadows.delete(key);
 
     playSfx("pb_throw");
 
@@ -301,7 +361,19 @@ class BlindDraftBattleScene extends Phaser.Scene {
 
     const depth =
       side === "player" ? (slot === "a" ? 7 : 8) : slot === "a" ? 4 : 5;
-    const targetScale = this.isDoubles ? 0.9 : 1;
+    const { scale: targetScale, shadowW, shadowH } = this.computeSpriteScale(
+      side,
+      anchor.y,
+      textureKey
+    );
+
+    const shadow = this.add
+      .ellipse(anchor.x, anchor.y - 1, shadowW, shadowH, 0x07080b, 0.34)
+      .setScale(0.1)
+      .setAlpha(0)
+      .setDepth(2);
+    this.fieldContainer.add(shadow);
+    this.shadows.set(key, shadow);
 
     const sprite = this.add
       .sprite(anchor.x, anchor.y, textureKey)
@@ -316,6 +388,14 @@ class BlindDraftBattleScene extends Phaser.Scene {
     }
 
     this.sprites.set(key, sprite);
+
+    this.tweens.add({
+      targets: shadow,
+      scale: 1,
+      alpha: 0.34,
+      duration: 240,
+      ease: "Back.easeOut",
+    });
 
     await new Promise<void>((resolve) => {
       this.tweens.add({
@@ -367,10 +447,17 @@ class BlindDraftBattleScene extends Phaser.Scene {
         sprite.play(`${megaKey}_idle`);
       }
       sprite.clearTint();
-      const baseScale = this.isDoubles ? 0.9 : 1;
+      const { scale: baseScale, shadowW, shadowH } = this.computeSpriteScale(
+        side,
+        anchor.y,
+        megaKey
+      );
+      sprite.setScale(baseScale);
+      const sh = this.shadows.get(key);
+      if (sh && sh.active) sh.setSize(shadowW, shadowH);
       this.tweens.add({
         targets: sprite,
-        scale: baseScale * 1.18,
+        scale: baseScale * 1.14,
         duration: 140,
         yoyo: true,
         ease: "Back.easeOut",
@@ -387,7 +474,7 @@ class BlindDraftBattleScene extends Phaser.Scene {
     newSpeciesEn: string
   ): Promise<void> {
     if (this.destroyed || !this.sceneCreated) return;
-    const baseName = newSpeciesEn.replace(/-(Mega(-[XY])?|Bond|Ash)$/i, "");
+    const baseName = newSpeciesEn.replace(/-(Mega(-[XYZ])?|Bond|Ash)$/i, "");
     const mon =
       this.pokemonByEnName.get(newSpeciesEn.toLowerCase()) ??
       this.pokemonByEnName.get(baseName.toLowerCase());
@@ -425,10 +512,17 @@ class BlindDraftBattleScene extends Phaser.Scene {
         sprite.play(`${altKey}_idle`);
       }
       sprite.clearTint();
-      const baseScale = this.isDoubles ? 0.9 : 1;
+      const { scale: baseScale, shadowW, shadowH } = this.computeSpriteScale(
+        side,
+        anchor.y,
+        altKey
+      );
+      sprite.setScale(baseScale);
+      const sh = this.shadows.get(key);
+      if (sh && sh.active) sh.setSize(shadowW, shadowH);
       this.tweens.add({
         targets: sprite,
-        scale: baseScale * 1.16,
+        scale: baseScale * 1.14,
         duration: 140,
         yoyo: true,
         ease: "Back.easeOut",
@@ -623,13 +717,28 @@ class BlindDraftBattleScene extends Phaser.Scene {
     if (this.destroyed || !this.sceneCreated) return;
     const key: FieldSlotKey = `${side}:${slot}`;
     const sprite = this.sprites.get(key);
-    if (!sprite || !sprite.active) return;
+    const shadow = this.shadows.get(key);
+    if (!sprite || !sprite.active) {
+      this.destroyShadow(key);
+      return;
+    }
 
     this.sprites.delete(key);
+    this.shadows.delete(key);
 
     playSfx("faint");
     sprite.anims.pause();
     sprite.setTint(0xff4d5a);
+
+    if (shadow && shadow.active) {
+      this.tweens.add({
+        targets: shadow,
+        alpha: 0,
+        scale: 0.2,
+        duration: 380,
+        onComplete: () => shadow.destroy(),
+      });
+    }
 
     await new Promise<void>((resolve) => {
       this.tweens.add({
@@ -712,6 +821,7 @@ interface RevealedOpponentMon {
   status: string;
   fainted: boolean;
   isMega: boolean;
+  isAlt: boolean;
 }
 
 export function renderBattleScreen(
@@ -719,7 +829,7 @@ export function renderBattleScreen(
   reveal: DraftRevealResponse,
   todayParis: string,
   onReturnHome: () => void,
-  onReplayDate: (date: string) => void,
+  _onReplayDate: (date: string) => void,
   onPvpGameEnd?: (won: boolean) => void
 ): () => void {
   container.innerHTML = "";
@@ -732,23 +842,31 @@ export function renderBattleScreen(
   }
 
   const speciesMap = new Map<string, { fr: string; en: string }>();
-  const monByEn = new Map<string, RevealedPokemon>();
-  for (const mon of [...reveal.playerTeam, ...reveal.enemyTeam]) {
+  const playerMonByEn = new Map<string, RevealedPokemon>();
+  const enemyMonByEn = new Map<string, RevealedPokemon>();
+  const indexTeamMon = (map: Map<string, RevealedPokemon>, mon: RevealedPokemon) => {
     speciesMap.set(mon.nameEn.toLowerCase(), { fr: mon.nameFr, en: mon.nameEn });
-    monByEn.set(mon.nameEn.toLowerCase(), mon);
+    map.set(mon.nameEn.toLowerCase(), mon);
+    if (mon.megaForme) {
+      speciesMap.set(mon.megaForme.toLowerCase(), { fr: mon.nameFr, en: mon.nameEn });
+      map.set(mon.megaForme.toLowerCase(), mon);
+    }
     if (mon.altForme) {
       speciesMap.set(mon.altForme.toLowerCase(), { fr: mon.nameFr, en: mon.nameEn });
-      monByEn.set(mon.altForme.toLowerCase(), mon);
+      map.set(mon.altForme.toLowerCase(), mon);
     }
     if (mon.id === 658) {
       speciesMap.set("greninja-bond", { fr: mon.nameFr, en: mon.nameEn });
       speciesMap.set("greninja-ash", { fr: mon.nameFr, en: mon.nameEn });
-      monByEn.set("greninja-bond", mon);
-      monByEn.set("greninja-ash", mon);
+      map.set("greninja-bond", mon);
+      map.set("greninja-ash", mon);
     }
-  }
+  };
+  for (const mon of reveal.playerTeam) indexTeamMon(playerMonByEn, mon);
+  for (const mon of reveal.enemyTeam) indexTeamMon(enemyMonByEn, mon);
+  const monByEn = new Map<string, RevealedPokemon>([...enemyMonByEn, ...playerMonByEn]);
   const displayMonName = (en: string) => {
-    const base = en.replace(/-(Mega(-[XY])?|Bond|Ash)$/i, "");
+    const base = en.replace(/-(Mega(-[XYZ])?|Bond|Ash)$/i, "");
     const entry =
       speciesMap.get(en.toLowerCase()) ?? speciesMap.get(base.toLowerCase());
     if (!entry) return en;
@@ -1004,7 +1122,17 @@ export function renderBattleScreen(
         slotEl.title = t("unrevealedMon");
       } else {
         if (entry.mon) {
-          slotEl.appendChild(createMiniPokemonIcon(entry.mon.id, displayMonName(entry.baseNameEn)));
+          const iconAtlasPng =
+            entry.isMega && entry.mon.megaAssets?.frontAtlasPng
+              ? entry.mon.megaAssets.frontAtlasPng
+              : entry.isAlt && entry.mon.altAssets?.frontAtlasPng
+                ? entry.mon.altAssets.frontAtlasPng
+                : null;
+          slotEl.appendChild(
+            createMiniPokemonIcon(entry.mon.id, displayMonName(entry.baseNameEn), {
+              atlasPng: iconAtlasPng,
+            })
+          );
         } else {
           slotEl.appendChild(createPokeballIcon("POKE_BALL", 18));
         }
@@ -1046,19 +1174,26 @@ export function renderBattleScreen(
 
   const upsertRevealedOpponent = (
     speciesEn: string,
-    patch: Partial<{ hpPercent: number; status: string; fainted: boolean; isMega: boolean }>
+    patch: Partial<{
+      hpPercent: number;
+      status: string;
+      fainted: boolean;
+      isMega: boolean;
+      isAlt: boolean;
+    }>
   ) => {
-    const baseNameEn = speciesEn.replace(/-Mega(-[XY])?$/i, "");
+    const baseNameEn = speciesEn.replace(/-(Mega(-[XYZ])?|Bond|Ash)$/i, "");
     const key = baseNameEn.toLowerCase();
     let entry = revealedOpponents.find((e) => e.baseNameEn.toLowerCase() === key);
     if (!entry) {
       entry = {
         baseNameEn,
-        mon: monByEn.get(key) ?? null,
+        mon: enemyMonByEn.get(key) ?? monByEn.get(key) ?? null,
         hpPercent: patch.hpPercent ?? 100,
         status: patch.status ?? "",
         fainted: patch.fainted ?? false,
         isMega: patch.isMega ?? /-Mega/i.test(speciesEn),
+        isAlt: patch.isAlt ?? /-Ash$/i.test(speciesEn),
       };
       if (revealedOpponents.length < enemyTeamTotal) {
         revealedOpponents.push(entry);
@@ -1068,6 +1203,7 @@ export function renderBattleScreen(
       if (patch.status !== undefined) entry.status = patch.status;
       if (patch.fainted !== undefined) entry.fainted = patch.fainted;
       if (patch.isMega !== undefined) entry.isMega = patch.isMega;
+      if (patch.isAlt !== undefined) entry.isAlt = patch.isAlt;
     }
     renderOpponentRoster();
   };
@@ -1590,7 +1726,27 @@ export function renderBattleScreen(
       const isTrapped = Boolean(activeSlotData?.trapped);
 
       for (const member of req.party) {
-        const monMeta = monByEn.get(member.speciesName.toLowerCase());
+        const baseMemberEn = member.speciesName.replace(/-(Mega(-[XYZ])?|Bond|Ash)$/i, "");
+        const monMeta =
+          playerMonByEn.get(member.speciesName.toLowerCase()) ??
+          playerMonByEn.get(baseMemberEn.toLowerCase()) ??
+          monByEn.get(member.speciesName.toLowerCase()) ??
+          monByEn.get(baseMemberEn.toLowerCase());
+        const memberIsMega =
+          /-Mega/i.test(member.speciesName) ||
+          (Boolean(monMeta?.megaAssets) &&
+            activeMegaBySide.player?.toLowerCase() === baseMemberEn.toLowerCase());
+        const memberIsAlt =
+          Boolean(monMeta?.altAssets) &&
+          (/-Ash$/i.test(member.speciesName) ||
+            /-Bond$/i.test(member.speciesName) ||
+            monMeta?.altForme === "Greninja-Ash");
+        const memberIconAtlasPng =
+          memberIsMega && monMeta?.megaAssets?.frontAtlasPng
+            ? monMeta.megaAssets.frontAtlasPng
+            : memberIsAlt && monMeta?.altAssets?.frontAtlasPng
+              ? monMeta.altAssets.frontAtlasPng
+              : null;
         const wrap = document.createElement("div");
         wrap.className = "bd-switch-wrap";
 
@@ -1606,7 +1762,11 @@ export function renderBattleScreen(
           (!isForceSwitch && isTrapped);
 
         if (monMeta) {
-          btn.appendChild(createMiniPokemonIcon(monMeta.id, displayMonName(member.speciesName)));
+          btn.appendChild(
+            createMiniPokemonIcon(monMeta.id, displayMonName(member.speciesName), {
+              atlasPng: memberIconAtlasPng,
+            })
+          );
         }
 
         const info = document.createElement("div");
@@ -1649,20 +1809,24 @@ export function renderBattleScreen(
         if (monMeta) {
           const tooltip = document.createElement("div");
           tooltip.className = "bd-party-tooltip";
-          const typeBadges = monMeta.types
+          const dispTypes =
+            memberIsMega && monMeta.megaTypes?.length ? monMeta.megaTypes : monMeta.types;
+          const dispAbility =
+            memberIsMega && monMeta.megaAbility ? monMeta.megaAbility : monMeta.ability;
+          const typeBadges = dispTypes
             .map(
               (tp) =>
                 `<span class="bd-tt-type" style="background:${TYPE_COLORS[tp] ?? "#555"}">${translateType(tp)}</span>`
             )
             .join(" ");
-          const partyTera = monMeta.teraType ?? monMeta.types[0];
+          const partyTera = monMeta.teraType ?? dispTypes[0];
           tooltip.innerHTML = `
             <div class="bd-tt-header">
               <span style="font-size:20px;color:#ffd166;">${displayMonName(member.speciesName)}</span>
               <span style="display:flex;gap:4px;">${typeBadges}</span>
             </div>
             <div class="bd-party-tt-row"><strong>${t("itemLabel")}:</strong> ${translateItem(monMeta.item)}</div>
-            <div class="bd-party-tt-row"><strong>${t("abilityLabel")}:</strong> ${translateAbility(monMeta.ability)}</div>
+            <div class="bd-party-tt-row"><strong>${t("abilityLabel")}:</strong> ${translateAbility(dispAbility)}</div>
             <div class="bd-party-tt-row"><strong>${t("natureLabel")}:</strong> ${translateNature(monMeta.nature)}</div>
             ${
               partyTera
@@ -1692,7 +1856,7 @@ export function renderBattleScreen(
       onSwitch: (side, slot, speciesEn, hpPct, status) => {
         enqueueAnim(async () => {
           const key: FieldSlotKey = `${side}:${slot}`;
-          const baseName = speciesEn.replace(/-(Mega(-[XY])?|Bond|Ash)$/i, "");
+          const baseName = speciesEn.replace(/-(Mega(-[XYZ])?|Bond|Ash)$/i, "");
           activeSpeciesBySlot.set(key, baseName);
           slotAlive.set(key, true);
 
@@ -1731,10 +1895,13 @@ export function renderBattleScreen(
       },
       onFormeChange: (side, slot, newSpeciesEn) => {
         enqueueAnim(async () => {
-          const baseName = newSpeciesEn.replace(/-(Mega(-[XY])?|Bond|Ash)$/i, "");
+          const baseName = newSpeciesEn.replace(/-(Mega(-[XYZ])?|Bond|Ash)$/i, "");
           activeSpeciesBySlot.set(`${side}:${slot}`, baseName);
           const hud = hudMap.get(`${side}:${slot}`);
           if (hud) hud.nameEl.textContent = displayMonName(baseName);
+          if (side === "enemy") {
+            upsertRevealedOpponent(newSpeciesEn, { isAlt: /-Ash$/i.test(newSpeciesEn) });
+          }
           refreshSlotBadges(side, slot);
           await scene.animateFormeChange(side, slot, newSpeciesEn);
         });
@@ -1855,80 +2022,16 @@ export function renderBattleScreen(
 
           if (isPvp) {
             onPvpGameEnd?.(won);
+          } else {
+            recordBattleResult(reveal.date, won, todayParis);
           }
-
-          const soloResult = !isPvp ? recordBattleResult(reveal.date, won, todayParis) : null;
-
-          let resultMounted = false;
-          const mountResultOverlay = () => {
-            if (resultMounted || cleaned) return;
-            resultMounted = true;
-
-            const overlay = document.createElement("div");
-            overlay.className = "bd-result-overlay";
-
-            const card = document.createElement("div");
-            card.className = "bd-result-card";
-            card.innerHTML = `
-              <h2 style="color:${won ? "#52e5a8" : "#ff8590"}">
-                ${won ? t("victory") : t("defeat")}
-              </h2>
-            `;
-
-            if (soloResult) {
-              const { progress, medal } = soloResult;
-              const medalRow = document.createElement("div");
-              medalRow.className = "bd-result-medal-row";
-              medalRow.appendChild(createPokeballIcon(medal, 36));
-              const mInfo = document.createElement("div");
-              mInfo.style.textAlign = "left";
-              mInfo.innerHTML = `
-                <div style="font-size:20px;color:#ffd166;">${getMedalLabel(medal)}</div>
-                <div style="font-size:15px;color:#c2bdd4;">${t("attemptCount", { n: progress.attempts })}</div>
-              `;
-              medalRow.appendChild(mInfo);
-              card.appendChild(medalRow);
-            }
-
-            const actions = document.createElement("div");
-            actions.style.display = "flex";
-            actions.style.gap = "10px";
-            actions.style.flexWrap = "wrap";
-            actions.style.justifyContent = "center";
-            actions.style.marginTop = "6px";
-
-            if (!isPvp) {
-              const replayBtn = document.createElement("button");
-              replayBtn.type = "button";
-              replayBtn.className = "bd-btn bd-btn-primary";
-              replayBtn.textContent = t("replayDay");
-              replayBtn.addEventListener("click", () => {
-                playSfx("select");
-                cleanup();
-                onReplayDate(reveal.date);
-              });
-              actions.appendChild(replayBtn);
-            }
-
-            const backBtn = document.createElement("button");
-            backBtn.type = "button";
-            backBtn.className = isPvp ? "bd-btn bd-btn-primary" : "bd-btn";
-            backBtn.textContent =
-              isPvp && reveal.bo3 ? t("nextBo3GameBtn") : isPvp ? t("backToDuels") : t("backCalendar");
-            backBtn.addEventListener("click", () => {
-              playSfx("select");
-              cleanup();
-              onReturnHome();
-            });
-
-            actions.appendChild(backBtn);
-            card.appendChild(actions);
-            overlay.appendChild(card);
-            stageWrap.appendChild(overlay);
-          };
 
           const playerAliveCount = Math.max(0, reveal.playerTeam.length - playerFaintedCount);
           const enemyAliveCount = Math.max(0, enemyTeamTotal - enemyFaintedCount);
+          const actionLabel =
+            isPvp && reveal.bo3 && (reveal.gameNumber ?? 1) === 1
+              ? t("nextBo3GameBtn")
+              : t("returnToLobbyBtn");
 
           await playBattleOutcomeSplash({
             stageWrap,
@@ -1939,11 +2042,13 @@ export function renderBattleScreen(
             playerAliveCount,
             enemyTeamCount: enemyTeamTotal,
             enemyAliveCount,
+            actionLabel,
+            onAction: () => {
+              cleanup();
+              onReturnHome();
+            },
             isCancelled: () => cleaned,
-            onRevealBehind: mountResultOverlay,
           });
-
-          mountResultOverlay();
         });
       },
       onError: (errMsg) => {

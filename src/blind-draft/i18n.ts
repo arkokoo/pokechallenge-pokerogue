@@ -285,6 +285,10 @@ const UI_STRINGS: Record<string, { fr: string; en: string }> = {
     fr: "Retour",
     en: "Back",
   },
+  returnToLobbyBtn: {
+    fr: "Retour au menu",
+    en: "Return to Menu",
+  },
   roundLabel: {
     fr: "Starter {cur} / {total}",
     en: "Starter {cur} / {total}",
@@ -694,6 +698,22 @@ const UI_STRINGS: Record<string, { fr: string; en: string }> = {
   continueGoogle: {
     fr: "Continuer avec Google",
     en: "Continue with Google",
+  },
+  oauthNotConfigured: {
+    fr: "La connexion {provider} n'est pas configurée sur ce serveur.",
+    en: "{provider} sign-in is not configured on this server.",
+  },
+  authErrorCancelled: {
+    fr: "Connexion annulée.",
+    en: "Sign-in was cancelled.",
+  },
+  authErrorState: {
+    fr: "Session de connexion expirée ou invalide. Réessaie.",
+    en: "Sign-in session expired or invalid. Please try again.",
+  },
+  authErrorFailed: {
+    fr: "La connexion a échoué. Vérifie ta configuration OAuth et réessaie.",
+    en: "Sign-in failed. Please try again.",
   },
   devAuthHint: {
     fr: "Mode local : entre un identifiant simulé (ex. Sacha, Ondine...) pour tester plusieurs comptes en local.",

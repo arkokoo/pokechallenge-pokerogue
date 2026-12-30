@@ -452,7 +452,9 @@ function getKitEffectiveDisplay(kit: SelectableKit, mon: RevealedPokemon, lang: 
     ? " X"
     : kit.megaForme?.endsWith("-Y")
       ? " Y"
-      : "";
+      : kit.megaForme?.endsWith("-Z")
+        ? " Z"
+        : "";
   // Never prepend "Méga-" / "Mega " to Pokémon names in Team Builder (matches battle UI)
   const name = isMega ? `${baseName}${suffix}` : baseName;
   const png = isMega
@@ -840,7 +842,7 @@ function renderTeamBuilderScreen(
 
     const pill = document.createElement("div");
     pill.className = "bd-insp-move-pill";
-    pill.style.background = `linear-gradient(180deg, ${meta.typeColor} 0%, color-mix(in srgb, ${meta.typeColor} 70%, #090d1a) 100%)`;
+    pill.style.setProperty("--bd-move-col", meta.typeColor);
     pill.innerHTML = `
       <span class="bd-insp-move-name">${meta.name}</span>
       ${renderMoveCategoryIconHtml(meta.category, meta.categoryLabel, "sm")}
@@ -1022,7 +1024,6 @@ function renderTeamBuilderScreen(
       </div>
       <div class="bd-kit-sub-line">
         <span class="bd-kit-source-badge ${isMega ? "bd-badge-mega" : eff.isAlt ? "bd-badge-alt" : kit.isEvolutionKit ? "bd-badge-evo" : ""}">${eff.name}</span>
-        ${isMega ? `<span class="bd-gimmick-pill bd-badge-mega">${t("megaShort")}</span>` : ""}
         ${eff.isAlt ? `<span class="bd-gimmick-pill bd-badge-alt">${t("ashFormBadge")}</span>` : ""}
         ${
           cardTera

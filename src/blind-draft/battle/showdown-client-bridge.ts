@@ -219,7 +219,7 @@ export class ShowdownClientBridge {
   }
 
   private displaySpecies(speciesEn: string): string {
-    const base = speciesEn.replace(/-(Mega(-[XY])?|Bond|Ash)$/i, "");
+    const base = speciesEn.replace(/-(Mega(-[XYZ])?|Bond|Ash)$/i, "");
     const entry =
       this.speciesNameMap.get(speciesEn.toLowerCase()) ??
       this.speciesNameMap.get(base.toLowerCase());

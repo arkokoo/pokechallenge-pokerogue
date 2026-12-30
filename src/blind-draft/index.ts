@@ -109,17 +109,23 @@ function mountDynamicBackdrop(): { setArena: (arena?: string) => void } {
   const arenaImg = document.createElement("div");
   arenaImg.className = "bd-backdrop-arena";
 
+  const ditherAura = document.createElement("div");
+  ditherAura.className = "bd-backdrop-dither-aura";
+
   const gridOverlay = document.createElement("div");
   gridOverlay.className = "bd-backdrop-grid";
 
+  const ditherMatrix = document.createElement("div");
+  ditherMatrix.className = "bd-backdrop-dither-matrix";
+
   const particles = document.createElement("div");
   particles.className = "bd-backdrop-particles";
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 20; i++) {
     const mote = document.createElement("span");
-    mote.className = "bd-pixel-mote";
-    mote.style.left = `${(i * 19 + 7) % 96}%`;
-    mote.style.animationDelay = `${-((i * 1.7) % 14)}s`;
-    mote.style.animationDuration = `${10 + (i % 6) * 2.5}s`;
+    mote.className = i % 3 === 0 ? "bd-pixel-mote bd-pixel-mote-cross" : "bd-pixel-mote";
+    mote.style.left = `${(i * 19 + 5) % 95}%`;
+    mote.style.animationDelay = `${-((i * 1.9) % 18)}s`;
+    mote.style.animationDuration = `${14 + (i % 5) * 3}s`;
     const size = i % 3 === 0 ? 6 : 4;
     mote.style.width = `${size}px`;
     mote.style.height = `${size}px`;
@@ -130,7 +136,9 @@ function mountDynamicBackdrop(): { setArena: (arena?: string) => void } {
   vignette.className = "bd-backdrop-vignette";
 
   layer.appendChild(arenaImg);
+  layer.appendChild(ditherAura);
   layer.appendChild(gridOverlay);
+  layer.appendChild(ditherMatrix);
   layer.appendChild(particles);
   layer.appendChild(vignette);
   document.body.prepend(layer);
@@ -379,7 +387,10 @@ export async function startBlindDraftApp(): Promise<void> {
     }
   };
 
-  const ensureAuthenticatedAccount = (onReady?: () => void): boolean => {
+  const ensureAuthenticatedAccount = (
+    onReady?: () => void,
+    loginOpts?: { initialError?: string; returnPath?: string }
+  ): boolean => {
     if (!currentUser) {
       openLoginModal((res) => {
         applyAccountState(res);
@@ -407,7 +418,7 @@ export async function startBlindDraftApp(): Promise<void> {
           rerenderActiveScreen();
           onReady?.();
         }
-      });
+      }, loginOpts);
       return false;
     }
 
@@ -690,23 +701,42 @@ export async function startBlindDraftApp(): Promise<void> {
     if (activeScreen.kind !== "duels") showDuels();
   });
 
-  // Support clickable invite link (?duel=ABCDEF) to jump straight into a room!
+  // Handle OAuth error redirects (?auth_error=...) and clickable invite links (?duel=ABCDEF)
   const urlParams = new URLSearchParams(window.location.search);
+  const authErrorCode = urlParams.get("auth_error")?.trim() || null;
   const inviteCode = urlParams.get("duel")?.trim().toUpperCase() || null;
+
+  const formatAuthError = (code: string): string => {
+    if (code.endsWith("_cancelled")) return t("authErrorCancelled");
+    if (code.endsWith("_state")) return t("authErrorState");
+    return t("authErrorFailed");
+  };
+
   if (inviteCode) {
     window.history.replaceState({}, "", window.location.pathname);
     if (currentUser && !currentUser.needsUsername) {
       showDuels(inviteCode);
     } else {
       showDuels(inviteCode);
-      ensureAuthenticatedAccount(() => showDuels(inviteCode));
+      ensureAuthenticatedAccount(() => showDuels(inviteCode), {
+        returnPath: `/?duel=${encodeURIComponent(inviteCode)}`,
+        ...(authErrorCode ? { initialError: formatAuthError(authErrorCode) } : {}),
+      });
     }
     return;
+  }
+
+  if (authErrorCode) {
+    window.history.replaceState({}, "", window.location.pathname);
   }
 
   // If user returned from OAuth callback without a username yet, open profile setup immediately!
   if (currentUser && currentUser.needsUsername) {
     ensureAuthenticatedAccount();
+  } else if (!currentUser && authErrorCode) {
+    ensureAuthenticatedAccount(undefined, {
+      initialError: formatAuthError(authErrorCode),
+    });
   }
 
   await showCalendar();
